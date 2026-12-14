@@ -16,11 +16,18 @@ def etl_spark():
     s3_session_token = os.environ.get("AWS_SESSION_TOKEN")
     
     # 3. Récupération des secrets de la base de données
-    db_user = os.environ["POSTGRES_SECRETS_USERNAME"]
-    db_password = os.environ["POSTGRES_SECRETS_PASSWORD"]
-    db_host = os.environ["POSTGRES_SECRETS_HOST"]
-    db_name = os.environ["POSTGRES_SECRETS_NAME"]
+    # db_user = os.environ["POSTGRES_SECRETS_USERNAME"]
+    # db_password = os.environ["POSTGRES_SECRETS_PASSWORD"]
+    # db_host = os.environ["POSTGRES_SECRETS_HOST"]
+    # db_name = os.environ["POSTGRES_SECRETS_NAME"]
+    # jdbc_url = f"jdbc:postgresql://{db_host}:5432/{db_name}"
+
+    db_host="postgresql-cnpg-829402-rw.user-antoineverdon"
+    db_name="defaultdb"
+    db_user="user-antoineverdon"
+    db_password="kx4l02p58trpzco9lrnb"
     jdbc_url = f"jdbc:postgresql://{db_host}:5432/{db_name}"
+
 
     # 4. Configuration de la session Spark avec les drivers nécessaires
     spark = (SparkSession.builder
