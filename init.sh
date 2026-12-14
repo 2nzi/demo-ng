@@ -4,7 +4,9 @@
 #
 #   1. Détecte la racine du repo
 #   2. Passe VS Code en thème clair
-#   3. Installe les dépendances Python dans un .venv dédié au repo
+#   3. Installe les dépendances Python dans un .venv dédié au repo,
+#      en arrière-plan (code-server démarre sans attendre) avec le cache
+#      uv sur le volume persistant
 #   4. Ouvre les nouveaux terminals directement dans le dossier du repo,
 #      active le .venv s'il existe et affiche le lanceur de scripts
 #      interactif (menu.sh : choix des scripts 02 → 6)
@@ -139,10 +141,43 @@ install_python_deps() {
 
 REQ_FILE="$(find_requirements || true)"
 if [ -n "${REQ_FILE:-}" ]; then
-    if install_python_deps "$REQ_FILE"; then
-        echo "✅ Dépendances Python installées dans : $REPO_DIR/.venv"
+    # Cache uv placé sur le volume persistant (work/) : les démarrages
+    # suivants réinstallent depuis le cache sans re-télécharger les paquets.
+    export UV_CACHE_DIR="${WORKSPACE_DIR:-$REPO_DIR}/.uv-cache"
+
+    INSTALL_MARK="$REPO_DIR/.deps-installing"   # contient le pid de l'install
+    INSTALL_LOG="$REPO_DIR/.deps-install.log"
+
+    start_bg_install() {
+        : > "$INSTALL_LOG"
+        # stdin à /dev/null : init.sh est exécuté via « curl | bash », un
+        # processus d'arrière-plan qui lirait stdin avalerait le reste du
+        # script. Le </dev/null écarte définitivement ce risque.
+        (
+            echo "=== Installation des dépendances ($REQ_FILE) — $(date) ==="
+            if install_python_deps "$REQ_FILE"; then
+                echo "✅ Dépendances installées dans $REPO_DIR/.venv"
+            else
+                echo "⚠️  Échec de l'installation des dépendances (voir ci-dessus)."
+            fi
+            rm -f "$INSTALL_MARK"
+        ) > "$INSTALL_LOG" 2>&1 < /dev/null &
+        echo $! > "$INSTALL_MARK"
+        echo "📦 Installation des dépendances lancée en arrière-plan (pid $(cat "$INSTALL_MARK")) :"
+        echo "   code-server démarre sans attendre — suivi dans $INSTALL_LOG"
+    }
+
+    if [ -f "$INSTALL_MARK" ]; then
+        running_pid="$(cat "$INSTALL_MARK" 2>/dev/null || true)"
+        if [ -n "${running_pid:-}" ] && kill -0 "$running_pid" 2>/dev/null; then
+            echo "ℹ️  Installation des dépendances déjà en cours (pid $running_pid) — voir $INSTALL_LOG."
+        else
+            echo "ℹ️  Installation précédente interrompue — reprise en arrière-plan."
+            rm -f "$INSTALL_MARK"
+            start_bg_install
+        fi
     else
-        echo "⚠️  L'installation des dépendances a échoué — le reste de la configuration est appliqué quand même."
+        start_bg_install
     fi
 else
     echo "ℹ️  Pas de requirements.txt trouvé : installation des dépendances ignorée."

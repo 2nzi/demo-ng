@@ -57,7 +57,10 @@ draw() {
     printf '\e[?25l'      # masque le curseur
 
     printf '\n  \e[1mDemo-ng — lanceur de scripts\e[0m\n'
-    if [ -x "$MENU_DIR/.venv/bin/python" ]; then
+    if [ -f "$MENU_DIR/.deps-installing" ]; then
+        printf '  \e[33m⏳ installation des dépendances en cours en arrière-plan —\e[0m\n'
+        printf '  \e[33m   les scripts peuvent échouer encore quelques minutes\e[0m\n'
+    elif [ -x "$MENU_DIR/.venv/bin/python" ]; then
         printf '  \e[2mPython : .venv du repo\e[0m\n'
     else
         printf '  \e[33m⚠ pas de .venv — lance « bash init.sh » pour installer les dépendances\e[0m\n'

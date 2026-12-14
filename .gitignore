@@ -3,3 +3,6 @@
 mlflow.db
 .venv/
 __pycache__/
+.deps-installing
+.deps-install.log
+.uv-cache/
