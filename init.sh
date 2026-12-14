@@ -16,29 +16,59 @@
 set -uo pipefail
 
 # ---------------------------------------------------------------------------
-# 1. Détection du dossier du repo
-#    On part du dossier contenant ce script, puis on remonte jusqu'au
-#    dossier qui contient .git (la racine du repo).
+# 1. Détection du dossier du repo — deux modes :
+#
+#    a) Mode "fichier" (bash init.sh / source init.sh) :
+#       on part du dossier contenant ce script, puis on remonte jusqu'au
+#       dossier qui contient .git (la racine du repo).
+#
+#    b) Mode "piped" (curl <url>/init.sh | bash) — c'est ainsi qu'Onyxia
+#       exécute PERSONAL_INIT_SCRIPT (voir /opt/onyxia-init.sh). Lu depuis
+#       stdin, BASH_SOURCE est vide : le script ne peut pas se localiser.
+#       On cherche alors le repo qu'Onyxia a cloné dans le workspace, sinon
+#       on utilise le workspace lui-même.
 # ---------------------------------------------------------------------------
-SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || realpath "${BASH_SOURCE[0]}")"
-SCRIPT_DIR="$(dirname "$SCRIPT_PATH")"
-
 find_repo_root() {
-    local dir="$1"
+    local dir="$1" parent
     while [ -n "$dir" ] && [ "$dir" != "/" ]; do
         if [ -d "$dir/.git" ]; then
             echo "$dir"
             return 0
         fi
-        dir="$(dirname "$dir")"
+        parent="$(dirname "$dir")"
+        # Garde-fou : si dirname ne fait plus avancer le chemin (ex: "."),
+        # on sort de la boucle au lieu de tourner à l'infini.
+        [ "$parent" = "$dir" ] && break
+        dir="$parent"
     done
     return 1
 }
 
-REPO_DIR="$(find_repo_root "$SCRIPT_DIR" || true)"
-# Si aucun .git n'est trouvé (script copié hors du repo), on retombe sur le
-# dossier du script lui-même.
-[ -z "${REPO_DIR:-}" ] && REPO_DIR="$SCRIPT_DIR"
+if [ -n "${BASH_SOURCE[0]:-}" ]; then
+    # --- Mode "fichier" ---
+    SCRIPT_PATH="$(readlink -f "${BASH_SOURCE[0]}" 2>/dev/null || realpath "${BASH_SOURCE[0]}" 2>/dev/null || true)"
+    [ -z "$SCRIPT_PATH" ] && SCRIPT_PATH="${BASH_SOURCE[0]}"
+    SCRIPT_DIR="$(dirname "$SCRIPT_PATH")"
+    REPO_DIR="$(find_repo_root "$SCRIPT_DIR" || true)"
+    # Si aucun .git n'est trouvé (script copié hors du repo), on retombe sur
+    # le dossier du script lui-même.
+    [ -z "${REPO_DIR:-}" ] && REPO_DIR="$SCRIPT_DIR"
+else
+    # --- Mode "piped" (Onyxia) ---
+    WS="${WORKSPACE_DIR:-$HOME/work}"
+    REPO_DIR=""
+    for candidate in "$WS"/*/; do
+        if [ -d "${candidate}.git" ]; then
+            REPO_DIR="${candidate%/}"
+            break
+        fi
+    done
+    [ -z "$REPO_DIR" ] && REPO_DIR="$WS"
+    [ -d "$REPO_DIR" ] || REPO_DIR="$HOME"
+    # Pas de "dossier du script" en mode piped : on réutilise la racine du repo
+    # pour les recherches posteriores (requirements.txt, etc.).
+    SCRIPT_DIR="$REPO_DIR"
+fi
 
 echo "📂 Dossier du repo détecté : $REPO_DIR"
 
@@ -153,7 +183,7 @@ echo "✅ Nouveaux terminals démarrés dans : $REPO_DIR"
 #        sous-shell ; il suffira d'ouvrir un nouveau terminal ou de faire
 #        `source ~/.bashrc`
 # ---------------------------------------------------------------------------
-if [ "${BASH_SOURCE[0]}" != "$0" ]; then
+if [ "${BASH_SOURCE[0]:-}" != "$0" ]; then
     cd "$REPO_DIR"
     [ -f "$REPO_DIR/.venv/bin/activate" ] && source "$REPO_DIR/.venv/bin/activate"
     echo "🚀 Tu es dans : $(pwd)"
