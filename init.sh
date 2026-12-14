@@ -3,7 +3,8 @@
 # init.sh — Configuration de l'environnement de travail (Onyxia / code-server)
 #
 #   1. Détecte la racine du repo
-#   2. Passe VS Code en thème clair
+#   2. Passe VS Code en thème clair et désactive le workspace trust
+#      (sinon l'invite « Trust » bloque l'ouverture auto du terminal)
 #   3. Installe les dépendances Python dans un .venv dédié au repo,
 #      en arrière-plan (code-server démarre sans attendre) avec le cache
 #      uv sur le volume persistant
@@ -78,20 +79,36 @@ fi
 echo "📂 Dossier du repo détecté : $REPO_DIR"
 
 # ---------------------------------------------------------------------------
-# 2. Thème clair de VS Code / code-server
+# 2. Thème clair + réglages VS Code / code-server
+#    - thème clair pour la démo
+#    - workspace trust DÉSACTIVÉ : sinon l'invite « Do you trust the authors? »
+#      bloque l'activation des extensions (dont le Demo-ng Launcher qui ouvre
+#      le terminal) tant qu'on n'a pas cliqué « Trust »
+#    Fusion avec les réglages existants (si JSON valide) pour ne rien écraser.
 # ---------------------------------------------------------------------------
-echo "🎨 Configuration du thème VS Code en mode clair..."
+echo "🎨 Configuration VS Code : thème clair + workspace trust off..."
 
 VSCODE_SETTINGS_DIR="$HOME/.local/share/code-server/User"
 mkdir -p "$VSCODE_SETTINGS_DIR"
+VSCODE_SETTINGS="$VSCODE_SETTINGS_DIR/settings.json"
 
-cat << 'EOF' > "$VSCODE_SETTINGS_DIR/settings.json"
+if command -v jq >/dev/null 2>&1 && [ -s "$VSCODE_SETTINGS" ] \
+    && jq -e 'type == "object"' "$VSCODE_SETTINGS" >/dev/null 2>&1; then
+    jq '. + {
+        "workbench.colorTheme": "Default Light+",
+        "security.workspace.trust.enabled": false
+    }' "$VSCODE_SETTINGS" > "$VSCODE_SETTINGS.tmp" \
+        && mv "$VSCODE_SETTINGS.tmp" "$VSCODE_SETTINGS"
+else
+    cat > "$VSCODE_SETTINGS" << 'EOF'
 {
-    "workbench.colorTheme": "Default Light+"
+    "workbench.colorTheme": "Default Light+",
+    "security.workspace.trust.enabled": false
 }
 EOF
+fi
 
-echo "✅ Thème clair configuré avec succès !"
+echo "✅ Réglages VS Code appliqués (thème clair, trust désactivé) !"
 
 # ---------------------------------------------------------------------------
 # 3. Dépendances Python
