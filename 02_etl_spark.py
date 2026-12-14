@@ -15,7 +15,7 @@ def etl_spark():
     s3_secret_key = os.environ.get("AWS_SECRET_ACCESS_KEY")
     s3_session_token = os.environ.get("AWS_SESSION_TOKEN")
     
-    3. Récupération des secrets de la base de données
+    # 3. Récupération des secrets de la base de données
     db_user = os.environ["PGUSER"]
     db_password = os.environ["PGPASSWORD"]
     db_host = os.environ["PGHOST"]
