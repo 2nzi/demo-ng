@@ -2,8 +2,15 @@
 # ---------------------------------------------------------------------------
 # init.sh — Configuration de l'environnement de travail (Onyxia / code-server)
 #
-#   1. Passe VS Code en thème clair
-#   2. Ouvre directement dans le dossier du repo cloné au lieu de ~/work
+#   1. Détecte la racine du repo
+#   2. Passe VS Code en thème clair
+#   3. Installe les dépendances Python dans un .venv dédié au repo
+#   4. Ouvre les nouveaux terminals directement dans le dossier du repo
+#      (et active le .venv s'il existe)
+#
+# Usage :
+#   bash init.sh     → configuration + installation des dépendances
+#   source init.sh   → idem, plus cd + activation du venv dans le shell courant
 # ---------------------------------------------------------------------------
 
 set -uo pipefail
@@ -52,7 +59,64 @@ EOF
 echo "✅ Thème clair configuré avec succès !"
 
 # ---------------------------------------------------------------------------
-# 3. Ouverture directe dans le dossier du repo
+# 3. Dépendances Python
+#    Un .venv dédié est créé à la racine du repo, puis rempli depuis le
+#    requirements.txt trouvé. uv est utilisé s'il est disponible, sinon
+#    on retombe sur venv + pip.
+# ---------------------------------------------------------------------------
+find_requirements() {
+    local candidate
+    for candidate in "$REPO_DIR/requirements.txt" "$SCRIPT_DIR/requirements.txt"; do
+        if [ -f "$candidate" ]; then
+            echo "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
+install_python_deps() {
+    local req_file="$1"
+    local venv_dir="$REPO_DIR/.venv"
+
+    if ! command -v python >/dev/null 2>&1; then
+        echo "⚠️  Python introuvable : dépendances non installées."
+        return 1
+    fi
+
+    # Création du virtualenv (une seule fois)
+    if [ ! -x "$venv_dir/bin/python" ]; then
+        echo "📦 Création du virtualenv : $venv_dir"
+        if command -v uv >/dev/null 2>&1; then
+            uv venv "$venv_dir" || return 1
+        else
+            python -m venv "$venv_dir" || return 1
+        fi
+    fi
+
+    # Installation des dépendances
+    echo "📦 Installation des dépendances depuis : $req_file"
+    if command -v uv >/dev/null 2>&1; then
+        uv pip install --python "$venv_dir/bin/python" -r "$req_file" || return 1
+    else
+        "$venv_dir/bin/python" -m pip install --upgrade pip -q &&
+        "$venv_dir/bin/python" -m pip install -r "$req_file" || return 1
+    fi
+}
+
+REQ_FILE="$(find_requirements || true)"
+if [ -n "${REQ_FILE:-}" ]; then
+    if install_python_deps "$REQ_FILE"; then
+        echo "✅ Dépendances Python installées dans : $REPO_DIR/.venv"
+    else
+        echo "⚠️  L'installation des dépendances a échoué — le reste de la configuration est appliqué quand même."
+    fi
+else
+    echo "ℹ️  Pas de requirements.txt trouvé : installation des dépendances ignorée."
+fi
+
+# ---------------------------------------------------------------------------
+# 4. Ouverture directe dans le dossier du repo
 #    Bloc idempotent écrit dans ~/.bashrc entre marqueurs : ré-exécuter le
 #    script écrase l'ancien bloc au lieu d'en empiler un nouveau.
 # ---------------------------------------------------------------------------
@@ -63,27 +127,35 @@ MARK_END="# <<< demo-ng-repo-default <<<"
 touch "$BASHRC"
 
 # Suppression d'un éventuel bloc précédent (idempotence)
-sed -i "/^${MARK_START}\$/,/^${MARK_END}\$/d" "$BASHRC"
+awk -v start_marker="$MARK_START" -v end_marker="$MARK_END" '
+    $0 == start_marker { inside = 1; next }
+    $0 == end_marker   { inside = 0; next }
+    !inside            { print }
+' "$BASHRC" > "$BASHRC.tmp" && mv "$BASHRC.tmp" "$BASHRC"
 
 {
     echo ""
     echo "$MARK_START"
-    echo "# Ajouté par demo-ng/init.sh : s'placer directement dans le repo cloné"
+    echo "# Ajouté par demo-ng/init.sh : se placer dans le repo et activer son venv"
     echo "cd \"$REPO_DIR\""
+    echo "if [ -f \"$REPO_DIR/.venv/bin/activate\" ]; then"
+    echo "    source \"$REPO_DIR/.venv/bin/activate\""
+    echo "fi"
     echo "$MARK_END"
 } >> "$BASHRC"
 
 echo "✅ Nouveaux terminals démarrés dans : $REPO_DIR"
 
 # ---------------------------------------------------------------------------
-# 4. Application immédiate
-#      - script "sourcé" (source init.sh)  -> cd dans le shell courant
-#      - script "exécuté"  (./init.sh)     -> le cd ne peut pas survivre au
+# 5. Application immédiate
+#      - script "sourcé" (source init.sh)  -> cd + venv dans le shell courant
+#      - script "exécuté"  (bash init.sh)  -> le cd ne peut pas survivre au
 #        sous-shell ; il suffira d'ouvrir un nouveau terminal ou de faire
 #        `source ~/.bashrc`
 # ---------------------------------------------------------------------------
 if [ "${BASH_SOURCE[0]}" != "$0" ]; then
     cd "$REPO_DIR"
+    [ -f "$REPO_DIR/.venv/bin/activate" ] && source "$REPO_DIR/.venv/bin/activate"
     echo "🚀 Tu es dans : $(pwd)"
 else
     echo ""
@@ -91,22 +163,3 @@ else
     echo "     source \"$BASHRC\""
     echo "   (ou ferme/réouvre le terminal : il s'ouvrira déjà dans $REPO_DIR)"
 fi
-
-
-
-ind_requirements() {
-    local candidate
-    for candidate in \
-        "$REPO_DIR/requirements.txt" \
-        "$SCRIPT_DIR/requirements.txt" \
-        "$HOME/work/demo-ng/requirements.txt"; do
-        [ -f "$candidate" ] && { echo "$candidate"; return 0; }
-    done
-    return 1
-}
-
-install_python_deps() {
-    local req_file="$1"
-
-    if ! command -v python >/dev/null 2>&1; then
-        echo "

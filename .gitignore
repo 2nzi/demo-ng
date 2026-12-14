@@ -1,3 +1,4 @@
 .env
 /mlruns
 mlflow.db
+.venv/

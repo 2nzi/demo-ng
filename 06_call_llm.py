@@ -10,17 +10,22 @@ def call_llm():
         raise ValueError("Erreur : La variable d'environnement LLM_API_KEY n'est pas définie. Pense à faire 'export LLM_API_KEY=...' dans ton terminal.")
 
     url = "https://llm.lab.sspcloud.fr/api/chat/completions"
-    
+
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json"
     }
-    
+
+    # 2. Nom du modèle : par défaut qwen4-35b-moe (celui fourni par SSPCloud).
+    #    Modèles dispo sur la passerelle : qwen3-8-27b, gemma4-26b-moe,
+    #    qwen3-vl, qwen3-embedding-8b, inkling2-mini, qwen4-35b-moe.
+    #    Override possible : export LLM_MODEL=...
+    model = os.getenv("LLM_MODEL", "qwen4-35b-moe")
+
     payload = {
-        # 2. Correction du modèle ("moe" au lieu de "one")
-        "model": "qwen3-6-35b-moe",
+        "model": model,
         "messages": [
-            {"role": "user", "content": "Bonjour, donne-moi le top 10 de micros spécifique hélicoptère."}
+            {"role": "user", "content": "Bonjour, donne-moi le top 10 légendes du stade bretois."}
         ]
     }
 
