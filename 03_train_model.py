@@ -55,7 +55,11 @@ def train():
         mlflow.log_metric("r2", r2)
         
         # ---> LOG DU MODÈLE (Sauvegarde le modèle physique pour le réutiliser plus tard)
-        mlflow.sklearn.log_model(model, "gradient_boosting_model")
+        mlflow.sklearn.log_model(
+            model, 
+            "gradient_boosting_model",
+            skops_trusted_types=["sklearn.tree._tree.Tree"]
+        )
         
         print("--------------------------------------------------")
         print(f"RÉSULTATS DU MODÈLE (Enregistrés dans MLflow) :")

@@ -92,3 +92,21 @@ else
     echo "   (ou ferme/réouvre le terminal : il s'ouvrira déjà dans $REPO_DIR)"
 fi
 
+
+
+ind_requirements() {
+    local candidate
+    for candidate in \
+        "$REPO_DIR/requirements.txt" \
+        "$SCRIPT_DIR/requirements.txt" \
+        "$HOME/work/demo-ng/requirements.txt"; do
+        [ -f "$candidate" ] && { echo "$candidate"; return 0; }
+    done
+    return 1
+}
+
+install_python_deps() {
+    local req_file="$1"
+
+    if ! command -v python >/dev/null 2>&1; then
+        echo "
