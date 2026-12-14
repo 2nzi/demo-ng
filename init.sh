@@ -5,8 +5,9 @@
 #   1. Détecte la racine du repo
 #   2. Passe VS Code en thème clair
 #   3. Installe les dépendances Python dans un .venv dédié au repo
-#   4. Ouvre les nouveaux terminals directement dans le dossier du repo
-#      (et active le .venv s'il existe)
+#   4. Ouvre les nouveaux terminals directement dans le dossier du repo,
+#      active le .venv s'il existe et affiche le lanceur de scripts
+#      interactif (menu.sh : choix des scripts 02 → 6)
 #
 # Usage :
 #   bash init.sh     → configuration + installation des dépendances
@@ -170,6 +171,10 @@ awk -v start_marker="$MARK_START" -v end_marker="$MARK_END" '
     echo "cd \"$REPO_DIR\""
     echo "if [ -f \"$REPO_DIR/.venv/bin/activate\" ]; then"
     echo "    source \"$REPO_DIR/.venv/bin/activate\""
+    echo "fi"
+    echo "# Lanceur interactif des scripts de démo (02 → 06) — 'q' pour quitter"
+    echo "if [ -x \"$REPO_DIR/menu.sh\" ] && [ -t 1 ]; then"
+    echo "    \"$REPO_DIR/menu.sh\""
     echo "fi"
     echo "$MARK_END"
 } >> "$BASHRC"
