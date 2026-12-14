@@ -1,4 +1,6 @@
 import os
+import time
+
 import requests
 
 def call_llm():
@@ -30,10 +32,13 @@ def call_llm():
     }
 
     try:
+        print(f"⏳ Appel au LLM ({model}) en cours — la génération peut prendre 1 à 2 minutes…")
+        t0 = time.monotonic()
         resp = requests.post(url, headers=headers, json=payload)
         resp.raise_for_status() # Lève une erreur si le code HTTP n'est pas 200
         
         data = resp.json()
+        print(f"✔ Réponse reçue en {time.monotonic() - t0:.1f} s.\n")
         print("Réponse du LLM :\n")
         print(data['choices'][0]['message']['content'])
         

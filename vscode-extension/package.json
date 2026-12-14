@@ -1,0 +1,18 @@
+{
+  "name": "launcher",
+  "displayName": "Demo-ng Launcher",
+  "description": "Ouvre automatiquement un terminal avec le lanceur de scripts de démo (menu.sh) au démarrage de l'instance VS Code.",
+  "version": "1.0.0",
+  "publisher": "demo-ng",
+  "license": "MIT",
+  "engines": {
+    "vscode": "*"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./extension.js"
+}

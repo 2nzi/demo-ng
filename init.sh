@@ -8,6 +8,8 @@
 #   4. Ouvre les nouveaux terminals directement dans le dossier du repo,
 #      active le .venv s'il existe et affiche le lanceur de scripts
 #      interactif (menu.sh : choix des scripts 02 → 6)
+#   5. Installe l'extension VS Code « Demo-ng Launcher » (vscode-extension/)
+#      qui ouvre un terminal automatiquement au démarrage de l'instance
 #
 # Usage :
 #   bash init.sh     → configuration + installation des dépendances
@@ -147,7 +149,72 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 4. Ouverture directe dans le dossier du repo
+# 4. Extension VS Code « Demo-ng Launcher »
+#    Ouvre un terminal automatiquement au démarrage de l'instance : le shell
+#    qui démarre affiche alors le menu (voir le bloc ajouté dans ~/.bashrc).
+#    Installation « à la volée » depuis vscode-extension/ : copie des fichiers
+#    dans le dossier des extensions de code-server + entrée du registre
+#    extensions.json (format minimal écrit par code-server lui-même).
+#    Aucun appel au CLI code-server : ça marche aussi bien avant le démarrage
+#    du serveur (nouveau pod) que depuis un terminal.
+# ---------------------------------------------------------------------------
+install_launcher_extension() {
+    local ext_src="$REPO_DIR/vscode-extension"
+    [ -f "$ext_src/package.json" ] || return 0
+    command -v jq >/dev/null 2>&1 || return 0
+
+    local version
+    version="$(jq -r '.version // empty' "$ext_src/package.json")"
+    [ -n "$version" ] || return 0
+
+    local ext_root="$HOME/.local/share/code-server/extensions"
+    local ext_dir="$ext_root/demo-ng.launcher-$version-universal"
+    local registry="$ext_root/extensions.json"
+
+    # Déjà installée ? (on vérifie les fichiers réellement présents, pas
+    # seulement le registre, qui peut contenir des entrées orphelines)
+    if [ -f "$ext_dir/extension.js" ] \
+        && jq -e '[.[] | select(.identifier.id == "demo-ng.launcher")] | length > 0' "$registry" >/dev/null 2>&1; then
+        echo "ℹ️  Extension « Demo-ng » déjà installée (v$version)."
+        return 0
+    fi
+
+    # 1) Fichiers de l'extension
+    mkdir -p "$ext_dir"
+    cp "$ext_src/package.json" "$ext_src/extension.js" "$ext_dir/"
+
+    # 2) Entrée du registre des extensions (remplace l'eventuelle version
+    #    précédente, orpheline ou non)
+    touch "$registry" 2>/dev/null || true
+    jq -e 'type == "array"' "$registry" >/dev/null 2>&1 || echo "[]" > "$registry"
+    local uuid now_ms
+    uuid="$(cat /proc/sys/kernel/random/uuid 2>/dev/null || echo "demo-ng-launcher-$(date +%s)")"
+    now_ms="$(date +%s)000"
+    jq --arg id "demo-ng.launcher" \
+       --arg uuid "$uuid" \
+       --arg version "$version" \
+       --arg path "$ext_dir" \
+       --arg rel "demo-ng.launcher-$version-universal" \
+       --argjson ts "$now_ms" \
+       '[.[] | select(.identifier.id != $id)] + [{
+            identifier: { id: $id, uuid: $uuid },
+            version: $version,
+            location: { "$mid": 1, fsPath: $path, external: ("file://" + $path), path: $path, scheme: "file" },
+            relativeLocation: $rel,
+            metadata: { installedTimestamp: $ts, pinned: false, source: "local", targetPlatform: "universal", updated: false, private: false, isPreReleaseVersion: false, hasPreReleaseVersion: false }
+        }]' "$registry" > "$registry.tmp" && mv "$registry.tmp" "$registry"
+
+    # 3) Nettoyage des dossiers d'anciennes versions
+    find "$ext_root" -maxdepth 1 -name 'demo-ng.launcher-*' ! -name "demo-ng.launcher-$version-universal" \
+        -exec rm -rf {} + 2>/dev/null || true
+
+    echo "✅ Extension « Demo-ng » installée (v$version) : un terminal « Demo-ng » s'ouvrira automatiquement au démarrage de VS Code."
+}
+
+install_launcher_extension
+
+# ---------------------------------------------------------------------------
+# 5. Ouverture directe dans le dossier du repo
 #    Bloc idempotent écrit dans ~/.bashrc entre marqueurs : ré-exécuter le
 #    script écrase l'ancien bloc au lieu d'en empiler un nouveau.
 # ---------------------------------------------------------------------------
@@ -182,7 +249,7 @@ awk -v start_marker="$MARK_START" -v end_marker="$MARK_END" '
 echo "✅ Nouveaux terminals démarrés dans : $REPO_DIR"
 
 # ---------------------------------------------------------------------------
-# 5. Application immédiate
+# 6. Application immédiate
 #      - script "sourcé" (source init.sh)  -> cd + venv dans le shell courant
 #      - script "exécuté"  (bash init.sh)  -> le cd ne peut pas survivre au
 #        sous-shell ; il suffira d'ouvrir un nouveau terminal ou de faire

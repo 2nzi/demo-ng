@@ -94,7 +94,7 @@ pause() {
 }
 
 run_selected() {
-    local entry file rc
+    local entry file rc pid start elapsed interrupted
     entry="${SCRIPTS[$sel]}"
     file="${entry%%|*}"
 
@@ -105,13 +105,38 @@ run_selected() {
         return
     fi
 
-    printf '\e[?25h\n'    # le curseur redevient visible pendant le script
+    printf '\e[?25h\n'
     printf '  ▶ Lancement de %s  (Ctrl+C pour interrompre)\n' "$file"
     printf '  ────────────────────────────────────────────────────────\n'
-    "$PY" "$MENU_DIR/$file"
+
+    # Le script tourne en arrière-plan : le menu peut ainsi afficher un
+    # battement de cœur tant qu'il se tait, pour montrer que tout avance
+    # (utile sur les appels longs et muets, ex. l'appel au LLM).
+    "$PY" "$MENU_DIR/$file" &
+    pid=$!
+    interrupted=0
+
+    # Sans job control, un job d'arrière-plan hérite de SIGINT ignoré :
+    # le menu capture donc Ctrl+C et termine le script à la main.
+    trap 'interrupted=1; kill -TERM "$pid" 2>/dev/null; pkill -TERM -P "$pid" 2>/dev/null || true' INT
+
+    start=$SECONDS
+    while kill -0 "$pid" 2>/dev/null; do
+        sleep 1
+        elapsed=$((SECONDS - start))
+        # Premier battement de cœur à 5 s, puis tous les 15 s.
+        if [ "$elapsed" -eq 5 ] || { [ "$elapsed" -gt 5 ] && [ $(( (elapsed - 5) % 15 )) -eq 0 ]; }; then
+            printf '  ⏳ %s toujours en cours… (%d s écoulées)\n' "$file" "$elapsed"
+        fi
+    done
+    wait "$pid"
     rc=$?
+    trap - INT
+
     printf '  ────────────────────────────────────────────────────────\n'
-    if [ "$rc" -eq 0 ]; then
+    if [ "$interrupted" -eq 1 ]; then
+        printf '  \e[33m⏹ %s interrompu (Ctrl+C).\e[0m\n' "$file"
+    elif [ "$rc" -eq 0 ]; then
         printf '  \e[32m✔ %s terminé (code 0).\e[0m\n' "$file"
     else
         printf '  \e[31m✘ %s terminé avec le code %d.\e[0m\n' "$file" "$rc"
